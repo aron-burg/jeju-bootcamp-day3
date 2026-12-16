@@ -293,7 +293,7 @@
   </section>
 </div>
 
-<footer>개발 일자 : 26.12.15. | 개발자 : 애런부르크 코니핀(김민창)</footer>
+<footer>개발 일자 : 26.12.16. | 개발자 : 애런부르크 코니핀(김민창)</footer>
 
 <!-- 관광 끝내기 확인 -->
 <div class="modal-bg" id="quitModal">
@@ -1428,22 +1428,24 @@ function speedMul() {
 /* ---------------- 키보드 조작: 방향키 = 걷기, Z(ㅋ) = 줍기, Alt = 점프 ---------------- */
 const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const held = new Set();   // 지금 누르고 있는 방향키
+const muted = new Set();  // 지역이 바뀔 때 누르고 있던 방향키: 손을 뗐다가 다시 눌러야 걸음
 function canPlay() { return S.running && !S.paused && !S.inQuiz && !$('#mapModal').classList.contains('show'); }
 document.addEventListener('keydown', e => {
+  if (isAlt(e) && S.running) e.preventDefault();   // 브라우저 메뉴가 열려 방향키를 빼앗기지 않게 (모든 지역)
   if (!canPlay() || e.ctrlKey || e.metaKey) return;
   if (isAlt(e)) {
-    e.preventDefault();                  // 브라우저 메뉴가 열려 방향키를 빼앗기지 않게 (모든 지역)
     if (!e.repeat) jump();               // 점프는 중산간·한라산에서만 (jump 안에서 검사)
   } else if (KEY_DIR[e.code]) {          // Alt를 누른 채여도 걷기로 처리 (Alt+← 뒤로 가기 방지)
     e.preventDefault();                  // 화면이 스크롤되지 않게
-    if (!e.repeat) held.add(e.code);     // 지역이 바뀌면 손을 뗐다가 다시 눌러야 함 (changeStage에서 비움)
+    if (!e.repeat) muted.delete(e.code);
+    if (!muted.has(e.code)) held.add(e.code);   // 초점을 잠깐 잃었다 되찾아도, 누르고 있던 키로 이어서 걸음
   } else if (e.code === 'KeyZ' && !e.repeat) {   // 한글 입력 상태(ㅋ)여도 같은 자리의 키
     e.preventDefault();
     pickUp();
   }
 });
 document.addEventListener('keyup', e => {
-  held.delete(e.code);
+  held.delete(e.code); muted.delete(e.code);
   if (isAlt(e) && S.running) e.preventDefault();
 });
 // 오른쪽 Alt는 한국어 자판에서 한/영 키로 들어오기도 해서 키 위치로도 확인
@@ -1779,7 +1781,7 @@ function changeStage(ns, dong) {
   S.stage = ns;
   if (changed) { S.stay = 0; S.diveT = 0; }
   S.target = null; S.pending = null; S.danger = null; S.jump = null;
-  held.clear();   // 방향키를 누른 채 새 지역의 도로로 걸어 들어가지 않게 멈춤
+  held.forEach(k => muted.add(k)); held.clear();   // 방향키를 누른 채 새 지역의 도로로 걸어 들어가지 않게 멈춤
   if (ns === 0) {
     const z = dong != null ? dong : S.startDong;
     S.char = { x: (z + 0.5) * DONG_W, y: 92 };
