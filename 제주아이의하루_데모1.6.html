@@ -553,7 +553,7 @@ const ALL_ROADS = [{ y0: 63.5, y1: 68.5, cws: [12, 38, 64] }, { y0: 79.5, y1: 84
 function roads() { return S.diff === 'practice' ? [ALL_ROADS[1]] : ALL_ROADS; }
 const CW_HW = 6;                 // 횡단보도 폭의 절반(x %) — 처음(4)의 1.5배
 const GREEN = 15, RED = 20;      // 초록불 15초 · 빨간불 20초 번갈아
-function isGreen() { return (S.sigT % (GREEN + RED)) < GREEN; }
+function isGreen() { return S.alwaysGreen || (S.sigT % (GREEN + RED)) < GREEN; }
 function sigLeft() { const t = S.sigT % (GREEN + RED); return isGreen() ? GREEN - t : GREEN + RED - t; }
 function nearRoad(p, m) {   // 도로(위아래 m% 여유)나 신호등 상자 근처인지
   return roads().some(r => (p.y > r.y0 - m && p.y < r.y1 + m) ||
@@ -582,7 +582,7 @@ function checkCrossing(px, py) {
 
 function updateSignals() {
   if (!els.signals) return;
-  const g = isGreen(), left = Math.ceil(sigLeft());
+  const g = isGreen(), left = S.alwaysGreen ? '∞' : Math.ceil(sigLeft());
   els.signals.forEach(el => {
     el.className = 'signal ' + (g ? 'go' : 'stop');
     setHTML(el, `<i class="r">🧍</i><i class="g">🚶</i>${left}`);
@@ -826,6 +826,7 @@ function startGame(dongIdx) {
     total, remaining: total, hp: 100, stage: 0, startDong: dongIdx, coat: false, raincoat: false,
     rain: Math.floor(Math.random() * 4), stay: 0, running: true, paused: false, inQuiz: false, quiz: null, target: null, pending: null,
     rainT: 0,                      // 비바람 지역이 바뀌기까지 흐른 시간
+    alwaysGreen: false,            // J키: 해안도로 신호를 초록불로 고정 (게임마다 꺼진 채 시작)
     jump: null,                    // 진행 중인 점프
     nightWarned: false,            // 밤(추위 2배) 알림을 했는지
     sigT: rand(0, GREEN + RED),   // 보행자 신호는 무작위 시점부터 시작
@@ -1479,6 +1480,9 @@ document.addEventListener('keydown', e => {
   } else if (e.code === 'KeyZ' && !e.repeat) {   // 한글 입력 상태(ㅋ)여도 같은 자리의 키
     e.preventDefault();
     pickUp();
+  } else if (e.code === 'KeyJ' && !e.repeat) {   // 숨은 키(ㅓ): 다시 누르면 원래 신호로. 신호 시간은 뒤에서 계속 흐름
+    S.alwaysGreen = !S.alwaysGreen;
+    updateSignals();
   }
 });
 document.addEventListener('keyup', e => {
