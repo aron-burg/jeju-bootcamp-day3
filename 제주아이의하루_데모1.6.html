@@ -826,6 +826,7 @@ function startGame(dongIdx) {
     total, remaining: total, hp: 100, stage: 0, startDong: dongIdx, coat: false, raincoat: false,
     rain: Math.floor(Math.random() * 4), stay: 0, running: true, paused: false, inQuiz: false, quiz: null, target: null, pending: null,
     rainT: 0,                      // 비바람 지역이 바뀌기까지 흐른 시간
+    clearSky: false, rainSaved: -1,   // U키: 모든 지역 맑음 고정과, 풀었을 때 되돌릴 비 오는 지역 (게임마다 꺼진 채 시작)
     alwaysGreen: false,            // J키: 해안도로 신호를 초록불로 고정 (게임마다 꺼진 채 시작)
     jump: null,                    // 진행 중인 점프
     nightWarned: false,            // 밤(추위 2배) 알림을 했는지
@@ -1483,6 +1484,8 @@ document.addEventListener('keydown', e => {
   } else if (e.code === 'KeyJ' && !e.repeat) {   // 숨은 키(ㅓ): 다시 누르면 원래 신호로. 신호 시간은 뒤에서 계속 흐름
     S.alwaysGreen = !S.alwaysGreen;
     updateSignals();
+  } else if (e.code === 'KeyU' && !e.repeat) {   // 숨은 키(ㅕ): 모든 지역 맑음 ↔ 원래 날씨
+    toggleClearSky();
   }
 });
 document.addEventListener('keyup', e => {
@@ -1749,6 +1752,20 @@ function dangerTick(dt) {
     end('lose', kind);
   }
 }
+// 모든 지역을 맑음으로 고정하거나 풂. 비의 영향(강·바다·체력·하늘)은 모두 S.rain을 보므로 '비 오는 곳 없음(-1)'으로 바꿈
+// 고정한 동안 비바람 교체 시간은 멈춰 있다가, 풀면 누르기 전 날씨에서 이어짐
+function toggleClearSky() {
+  S.clearSky = !S.clearSky;
+  if (S.clearSky) { S.rainSaved = S.rain; S.rain = -1; S.danger = null; }
+  else S.rain = S.rainSaved;
+  if (S.stage === S.rainSaved) {   // 지금 있는 곳의 날씨가 바뀜
+    renderStage();
+    if (!settleWeather()) return;
+    updateHud();
+  }
+  const left = S.danger ? `${S.danger.kind === 'flood' ? '🌊 강물이 불어나요!' : '🌊 파도가 거세져요!'} ${S.danger.left}초 안에 빠져나오세요!` : '';
+  showBubble(S.clearSky ? '모든 곳의 날씨가 좋아졌다!' : '어딘가 비가 내릴지도?', left);
+}
 function rotateRain() {
   const old = S.rain;
   const next = S.nextRain;   // 그친 곳 말고 미리 정해 둔 다른 곳에 바로
@@ -1761,28 +1778,7 @@ function rotateRain() {
   }
   // 지금 있는 곳의 날씨가 바뀜: 하늘·비·건천을 다시 그리고 이동 경로를 다시 계획
   renderStage();
-  // 마른 건천을 건너던 중, 또는 맑을 때 바다에 들어가 있다가 비가 오면 패배
-  // (수영선수 20초 · 물환경조사원 10초 안에 빠져나오면 괜찮음)
-  const kind = flooded() && inRiver(S.char.x, S.char.y) ? 'flood' : seaRough() && inSeaArea(S.char.y) ? 'wave' : null;
-  if (kind) {
-    const grace = job().grace;
-    if (!grace) {
-      S.target = null; S.pending = null;
-      if (kind === 'flood') showBubble('🌊 급류에 휩쓸렸어요!', '급류에 휩쓸리지 않도록 조심하세요!');
-      else showBubble('🌊 파도가 거세졌어요!', '비오는 날 물놀이는 위험해요.');
-      end('lose', kind);
-      return;
-    }
-    S.danger = { kind, left: grace };
-  }
-  if (seaRough() && S.target && inSeaArea(S.target.y)) { S.target = null; S.pending = null; }   // 바다로 가던 길은 취소
-  if (flooded() && S.job !== 'hydro' && S.target && inRiver(S.target.x, S.target.y)) { S.target = null; S.pending = null; }
-  if (S.target) S.path = computePath(S.target);   // 강물이 흐르면 다리로, 마르면 다시 곧장
-  if (S.target) {
-    els.target.style.display = 'block';
-    els.target.style.left = S.target.x + '%'; els.target.style.top = S.target.y + '%';
-  }
-  if (!S.target) els.target.style.display = 'none';
+  if (!settleWeather()) return;
   if (S.danger) {
     showBubble(S.danger.kind === 'flood' ? '🌊 강물이 불어나요!' : '🌊 파도가 거세져요!',
       `${job().icon} ${job().name}의 능력으로 잠깐 버틸 수 있어요. <b style="display:inline;color:#e04848">${S.danger.left}초 안에</b> 빠져나오세요!`);
@@ -1795,6 +1791,33 @@ function rotateRain() {
     showBubble('🌤️ 비가 그쳤어요', (S.stage === 0 ? '건천의 물이 빠졌어요. ' : '') +
       `이제 ${STAGES[next].icon} ${STAGES[next].name}에 비바람이 불어요`);
   }
+}
+
+// 지금 있는 곳의 날씨가 바뀐 뒤 처리: 물 안에 있었는지 검사하고 가던 길을 다시 계획. 패배하면 false
+function settleWeather() {
+  // 마른 건천을 건너던 중, 또는 맑을 때 바다에 들어가 있다가 비가 오면 패배
+  // (수영선수 20초 · 물환경조사원 10초 안에 빠져나오면 괜찮음)
+  const kind = flooded() && inRiver(S.char.x, S.char.y) ? 'flood' : seaRough() && inSeaArea(S.char.y) ? 'wave' : null;
+  if (kind) {
+    const grace = job().grace;
+    if (!grace) {
+      S.target = null; S.pending = null;
+      if (kind === 'flood') showBubble('🌊 급류에 휩쓸렸어요!', '급류에 휩쓸리지 않도록 조심하세요!');
+      else showBubble('🌊 파도가 거세졌어요!', '비오는 날 물놀이는 위험해요.');
+      end('lose', kind);
+      return false;
+    }
+    S.danger = { kind, left: grace };
+  }
+  if (seaRough() && S.target && inSeaArea(S.target.y)) { S.target = null; S.pending = null; }   // 바다로 가던 길은 취소
+  if (flooded() && S.job !== 'hydro' && S.target && inRiver(S.target.x, S.target.y)) { S.target = null; S.pending = null; }
+  if (S.target) S.path = computePath(S.target);   // 강물이 흐르면 다리로, 마르면 다시 곧장
+  if (S.target) {
+    els.target.style.display = 'block';
+    els.target.style.left = S.target.x + '%'; els.target.style.top = S.target.y + '%';
+  }
+  if (!S.target) els.target.style.display = 'none';
+  return true;
 }
 
 function navMove(dir) {
@@ -2065,7 +2088,7 @@ function loop(t) {
     S.remaining -= dt;
     S.stay += dt;
     S.sigT += dt;
-    S.rainT += dt;
+    if (!S.clearSky) S.rainT += dt;
     // 바다 속 10초 · 심해 협곡 5초마다 숨이 차서 체력 감소 (수영선수 면제)
     if ((S.stage === SEA2 || S.stage === DEEP) && S.job !== 'swimmer') {
       const every = S.stage === DEEP ? DEEP_EVERY : DIVE_EVERY;
@@ -2073,7 +2096,7 @@ function loop(t) {
       if (S.diveT >= every) { S.diveT -= every; damage(DIVE_DMG, S.stage === DEEP ? `💢 수압 -${DIVE_DMG}%` : `🫧 숨이 차요 -${DIVE_DMG}%`); }
     }
     if (S.running && S.rainT >= RAIN_EVERY) { S.rainT -= RAIN_EVERY; rotateRain(); }
-    if (S.running) rainWarning();
+    if (S.running && !S.clearSky) rainWarning();
     if (S.running) nightTick();
     if (els.rain) els.rain.classList.toggle('snow', snowing());   // 밤의 한라산 비바람 → 눈
     if (S.stage === 1) updateSignals();
