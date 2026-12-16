@@ -1,0 +1,23 @@
+# 비밀 정보 (비밀번호, API 키 등)
+.env
+.env.*
+*.env
+# 값이 비어 있는 예시 파일은 기록함
+!.env.example
+
+# 인증서, 개인 키
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# 서비스 계정, 로그인 정보
+credentials*.json
+client_secret*.json
+service-account*.json
+secrets.*
+
+# Claude Code 개인 설정
+.claude/settings.local.json
