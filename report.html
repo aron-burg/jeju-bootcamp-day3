@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>「제주 아이의 하루」 설문 결과 리포트</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --notice: #fff4d6;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --muted: #b4b4b4;
+    --d1: #2370cd; --d2: #84b9f3; --d3: #cfcfcf; --d4: #f2a19d; --d5: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; word-break: keep-all; }
+  main { max-width: 800px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.3; }
+  h2 { margin: 48px 0 12px; font-size: 20px; }
+  h3 { margin: 0; font-size: 17px; line-height: 1.45; }
+  p { margin: 0; }
+  .meta { color: var(--ink-2); }
+  .notice { margin: 20px 0 0; padding: 14px 16px; border-radius: 8px; background: var(--notice); }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 24px; }
+  .tile, .card { background: var(--surface); border: 1px solid var(--grid); border-radius: 10px; }
+  .tile { padding: 14px 16px; }
+  .tile span { display: block; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+  .tile b { font-size: 30px; line-height: 1.3; font-weight: 600; }
+  .card { padding: 22px 24px; margin-top: 16px; }
+  .unit { margin-top: 2px; font-size: 14px; color: var(--ink-2); }
+  .chart { margin: 20px 0 18px; }
+  .say { padding-top: 16px; border-top: 1px solid var(--grid); }
+  [data-tip] { cursor: default; }
+  [data-tip]:hover { filter: brightness(1.12); }
+
+  .cols { display: flex; }
+  .col { flex: 1; min-width: 0; text-align: center; }
+  .col .plot { height: 170px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--axis); }
+  .col i { display: block; width: 24px; border-radius: 4px 4px 0 0; }
+  .col b, .row b { font-size: 14px; font-weight: 600; }
+  .col .name { padding: 6px 2px 0; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+
+  .row { display: grid; grid-template-columns: 250px 1fr; gap: 12px; align-items: center; padding: 5px 0; }
+  .row .name { font-size: 14px; line-height: 1.35; text-align: right; color: var(--ink-2); }
+  .row .plot { display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--axis); }
+  .row i { display: block; height: 20px; border-radius: 0 4px 4px 0; }
+
+  .pie { display: flex; align-items: center; justify-content: center; gap: 40px; flex-wrap: wrap; }
+  .pie svg { width: 190px; height: 190px; }
+  .pie text { fill: var(--ink); text-anchor: middle; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink-2); }
+  .key i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; }
+  .key b { margin-left: 8px; color: var(--ink); }
+  .pie .key { flex-direction: column; }
+  .seg { display: flex; gap: 2px; height: 28px; margin-bottom: 14px; }
+  .seg div { border-radius: 4px; padding-left: 8px; font-size: 14px; line-height: 28px; white-space: nowrap; }
+
+  details { margin-top: 14px; font-size: 14px; color: var(--ink-2); }
+  summary { cursor: pointer; }
+  table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 4px; border-bottom: 1px solid var(--grid); text-align: right; font-weight: 400; }
+  th:first-child { text-align: left; }
+  ol { margin: 0; padding-left: 22px; }
+  li + li { margin-top: 10px; }
+  .key li + li { margin-top: 0; }
+  #tip { position: fixed; z-index: 9; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--surface); font-size: 14px; pointer-events: none; white-space: nowrap; }
+
+  @media (max-width: 600px) {
+    main { padding-top: 24px; }
+    h1 { font-size: 24px; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .card { padding: 18px 16px; }
+    .row { grid-template-columns: 1fr; gap: 2px; }
+    .row .name { text-align: left; }
+    .col .name { font-size: 12px; }
+    .pie { gap: 20px; }
+  }
+  @media print { .card, .tile { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>「제주 아이의 하루」 설문 결과 리포트</h1>
+  <p class="meta">응답 50명 · 8문항 · 2026년 12월 16일</p>
+  <p class="notice"><strong>연습용 가상 데이터입니다.</strong> 실제 이용자가 아니라 가상으로 만든 50명의 응답을 분석했습니다. 게임에 대한 실제 평가로 인용할 수 없습니다.</p>
+
+  <div class="tiles">
+    <div class="tile"><span>불편한 점 없음</span><b>30%</b></div>
+    <div class="tile"><span>글씨 크기 적당함</span><b>74%</b></div>
+    <div class="tile"><span>규칙 이해 쉬움</span><b>78%</b></div>
+    <div class="tile"><span>제한 시간 부족</span><b>32%</b></div>
+  </div>
+
+  <h2>한눈에 보기</h2>
+  <p>규칙은 대체로 쉽게 이해했지만, 제한 시간은 세 명 중 한 명꼴로 부족하다고 답했습니다. 글씨가 작다는 응답은 휴대전화 이용자에게 몰려 있습니다. 불편한 점은 한 가지로 쏠리지 않고 여러 항목에 고르게 나뉘었습니다.</p>
+
+  <h2>문항별 결과</h2>
+  <div id="cards"></div>
+
+  <h2>먼저 살펴볼 점</h2>
+  <div class="card">
+    <ol>
+      <li><strong>제한 시간.</strong> 부족하다는 응답(16명)이 여유롭다는 응답(10명)보다 많습니다. 특히 9세 이하는 9명 중 5명이 부족하다고 했으므로, 시간을 늘리거나 쉬운 단계를 따로 두는 방법을 살펴볼 만합니다.</li>
+      <li><strong>휴대전화 화면의 글씨.</strong> 글씨가 작다고 한 11명 중 10명이 휴대전화 이용자입니다. 휴대전화에서만 글씨를 키우는 방법이 알맞습니다.</li>
+      <li><strong>조작과 수집물 찾기.</strong> 어렵다는 응답이 각각 7명이고, 두 문항 모두 그중 5명이 휴대전화 이용자입니다. 작은 화면에서 조작 버튼과 수집물이 잘 보이는지 확인해 볼 만합니다.</li>
+    </ol>
+  </div>
+
+  <h2>읽을 때 주의할 점</h2>
+  <p>나이대나 기기별로 나누면 한 묶음이 2~25명으로 적어서, 차이가 커 보여도 우연일 수 있습니다. 구글 폼 연결을 확인하려고 보낸 시험 응답 1건은 집계에서 뺐습니다. 50명 기준이므로 1명이 2%입니다.</p>
+</main>
+
+<script>
+// 한 묶음이 한 사람. 여덟 자리는 1~8번 문항에서 고른 보기의 순서(0 = 답하지 않음).
+const PEOPLE = ('04332422 12833223 12432352 12842124 22532231 21631224 21823114 23332523 33832124 31322413 ' +
+  '41831115 41234213 43731213 53831123 52631224 63832223 01832213 12433342 12533331 13244331 ' +
+  '21832223 21234323 22733323 22433243 31831113 31235223 33731223 43831114 43631124 41832213 ' +
+  '51332423 61113333 61423442 03733323 11225332 11334433 12633233 21322422 23831213 21122322 ' +
+  '21532322 31522211 31631213 32831214 41121212 41532212 51831214 51122213 62234322 64523321').split(' ');
+const EASE = ['아주 쉬움', '쉬움', '보통', '어려움', '아주 어려움'];
+
+const QUESTIONS = [
+  { type: 'cols', title: '1. 나이대', options: ['~9세', '10~14세', '15~19세', '20~24세', '25~29세', '30대 이상'],
+    say: '10~14세가 12명(24%)으로 가장 많고, 9세 이하까지 더하면 14세 이하가 21명(42%)입니다. 25세 이상은 10명(20%)입니다. 선택 문항이라 3명은 답하지 않았습니다.' },
+  { type: 'pie', title: '2. 게임을 주로 한 기기', options: ['휴대전화', '태블릿 PC / 아이패드 등', '컴퓨터(데스크톱/노트북)', '그 밖의 기기'],
+    say: '절반인 25명이 휴대전화로 게임을 했습니다. 태블릿(12명)과 컴퓨터(11명)는 비슷합니다. 14세 이하 21명은 휴대전화와 태블릿을 9명씩 써서, 작은 화면과 터치 조작이 특히 중요합니다.' },
+  { type: 'rows', title: '3. 게임을 하면서 느낀 점에 가장 가까운 것',
+    options: ['화면 보기가 불편했어요', '캐릭터 움직이기가 잘 안돼요(조작 불량)', '수집물 찾기가 힘들었어요', '규칙 이해가 어려워요', '제한 시간이 불편했어요', '제주 퀴즈가 마음에 안 들어요', '게임 오류가 있었어요', '불편한 점 없음'],
+    say: '‘불편한 점 없음’이 15명(30%)으로 가장 많고, 나머지 35명(70%)은 불편한 점을 하나씩 골랐습니다. 조작, 수집물 찾기, 제한 시간이 각각 6명으로 조금 앞서지만, 다른 항목도 4~5명이라 뚜렷한 차이는 아닙니다.' },
+  { type: 'cols', title: '4. 화면의 글씨 크기', options: ['작음', '조금 작음', '적당함', '조금 큼', '큼'],
+    say: '37명(74%)이 적당하다고 답했습니다. 작거나 조금 작다고 한 사람은 11명(22%)이고, 그중 10명이 휴대전화 이용자입니다. 태블릿과 컴퓨터 이용자 중에는 작다고 한 사람이 없습니다.' },
+  { type: 'seg', title: '5. 캐릭터를 원하는 곳으로 움직이기', options: EASE,
+    say: '32명(64%)이 쉽다고, 7명(14%)이 어렵다고 답했습니다. 어렵다고 한 7명 중 6명은 3번에서도 조작 불편을 골랐고, 5명은 휴대전화 이용자입니다.' },
+  { type: 'seg', title: '6. 수집물 찾기', options: EASE,
+    say: '30명(60%)이 쉽다고 답해, 난이도를 물은 세 문항(5~7번) 중 쉽다는 응답이 가장 적습니다. 어렵다고 한 사람은 7명(14%)이고, 그중 6명이 3번에서도 수집물 찾기를 골랐습니다.' },
+  { type: 'seg', title: '7. 게임 규칙 이해하기', options: EASE,
+    say: '39명(78%)이 쉽다고 답해 세 난이도 문항 중 가장 좋은 결과입니다. 어렵다고 한 사람은 4명(8%)뿐이며, 그중 3명이 14세 이하입니다. 어린 이용자를 위한 짧은 안내가 도움이 될 수 있습니다.' },
+  { type: 'cols', title: '8. 게임의 제한 시간', options: ['많이 부족', '조금 부족', '적당', '조금 여유로움', '많이 여유로움'],
+    say: '24명(48%)이 적당하다고 답했습니다. 부족하다는 응답은 16명(32%)으로 여유롭다는 응답 10명(20%)보다 많습니다. 9세 이하는 9명 중 5명이 부족하다고 해서, 어린 이용자에게는 더 빠듯할 수 있습니다.' },
+];
+
+const total = PEOPLE.length;
+const pct = n => Math.round(n / total * 100) + '%';
+const tip = d => `data-tip="${d.name}: ${d.n}명 (${pct(d.n)})"`;
+const key = (data, withNumber) => '<ul class="key">' + data.map(d =>
+  `<li><i style="background:${d.color}"></i>${d.name}${withNumber ? `<b>${d.n}명</b>` : ''}</li>`).join('') + '</ul>';
+
+const CHARTS = {
+  cols(data) {
+    const max = Math.max(...data.map(d => d.n));
+    return '<div class="cols">' + data.map(d =>
+      `<div class="col" ${tip(d)}><div class="plot"><b>${d.n}</b><i style="height:${d.n / max * 140}px;background:${d.color || 'var(--s1)'}"></i></div><div class="name">${d.name.replace(/(\d)~/, '$1~<wbr>')}</div></div>`).join('') + '</div>';
+  },
+  rows(data) {
+    const max = Math.max(...data.map(d => d.n));
+    const none = data.pop();   // '불편한 점 없음'은 불편 항목과 성격이 달라 맨 아래에 회색으로 둔다
+    return [...data.sort((a, b) => b.n - a.n), { ...none, color: 'var(--muted)' }].map(d =>
+      `<div class="row" ${tip(d)}><div class="name">${d.name}</div><div class="plot"><i style="width:${d.n / max * 88}%;background:${d.color || 'var(--s1)'}"></i><b>${d.n}</b></div></div>`).join('');
+  },
+  pie(data) {
+    data.forEach((d, i) => d.color = `var(--s${i + 1})`);
+    const R = 70, around = 2 * Math.PI * R;
+    let start = 0;
+    const arcs = data.map(d => {
+      const len = d.n / total * around;
+      const arc = `<circle cx="95" cy="95" r="${R}" fill="none" stroke="${d.color}" stroke-width="34" stroke-dasharray="${len - 2} ${around}" stroke-dashoffset="${-start}" transform="rotate(-90 95 95)" ${tip(d)}/>`;
+      start += len;
+      return arc;
+    }).join('');
+    return `<div class="pie"><svg viewBox="0 0 190 190" aria-hidden="true">${arcs}<text x="95" y="102" font-size="20" font-weight="600">${total}명</text></svg>${key(data, true)}</div>`;
+  },
+  seg(data) {
+    data.forEach((d, i) => d.color = `var(--d${i + 1})`);
+    const ink = i => i === 0 || i === 4 ? '#fff' : '#0b0b0b';
+    return '<div class="seg">' + data.map((d, i) => d.n ?
+      `<div style="flex:${d.n} 0 0;min-width:0;background:${d.color};color:${ink(i)};${d.n < 5 ? 'padding:0' : ''}" ${tip(d)}>${d.n < 5 ? '' : pct(d.n)}</div>` : '').join('') + '</div>' + key(data);
+  },
+};
+
+document.getElementById('cards').innerHTML = QUESTIONS.map((q, i) => {
+  const data = q.options.map((name, k) => ({ name, n: PEOPLE.filter(p => +p[i] === k + 1).length }));
+  const blank = PEOPLE.filter(p => p[i] === '0').length;
+  if (blank) data.push({ name: '답하지 않음', n: blank, color: 'var(--muted)' });
+  const table = data.map(d => `<tr><th scope="row">${d.name}</th><td>${d.n}명</td><td>${pct(d.n)}</td></tr>`).join('');
+  return `<section class="card"><h3>${q.title}</h3><p class="unit">${q.type === 'seg' ? '응답 비율(%)' : '응답자 수(명)'}</p>
+    <div class="chart">${CHARTS[q.type](data)}</div><p class="say">${q.say}</p>
+    <details><summary>표로 보기</summary><table>${table}</table></details></section>`;
+}).join('');
+
+const box = Object.assign(document.createElement('div'), { id: 'tip', hidden: true });
+document.body.append(box);
+document.addEventListener('pointermove', e => {
+  const mark = e.target.closest('[data-tip]');
+  box.hidden = !mark;
+  if (!mark) return;
+  box.textContent = mark.dataset.tip;
+  box.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - box.offsetWidth - 4)) + 'px';
+  box.style.top = Math.max(4, e.clientY - 40) + 'px';
+});
+</script>
+</body>
+</html>
