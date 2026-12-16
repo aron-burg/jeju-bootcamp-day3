@@ -1937,6 +1937,8 @@ function updateQuizTime() {
   $('#quizTime').textContent = `⏰ 남은 시간 ${fmt(S.remaining)} · ❤️ ${S.hp}%`;
 }
 
+// 마지막 글자에 받침이 있는지 (한글 음절은 28개마다 받침 없는 글자가 옴)
+function endsWithBatchim(word) { return (word.charCodeAt(word.length - 1) - 0xAC00) % 28 !== 0; }
 function answerQuiz(btn, opt) {
   if (!S.inQuiz) return;
   const msg = $('#quizMsg');
@@ -1954,7 +1956,7 @@ function answerQuiz(btn, opt) {
     msg.textContent = '땡! 한 번 더 기회가 있어요'; msg.className = 'quiz-msg bad';
     $('#quizChance').textContent = `기회 ${S.quiz.tries}번`;
   } else {
-    msg.textContent = `땡! 정답은 '${S.quiz.answer}'였어요`; msg.className = 'quiz-msg bad';
+    msg.textContent = `땡! 정답은 '${S.quiz.answer}'${endsWithBatchim(S.quiz.answer) ? '이었어요' : '였어요'}`; msg.className = 'quiz-msg bad';
     $('#quizChance').textContent = '기회 0번';
     $('#quizOpts').querySelectorAll('button').forEach(b => b.disabled = true);
     S.inQuiz = false;
