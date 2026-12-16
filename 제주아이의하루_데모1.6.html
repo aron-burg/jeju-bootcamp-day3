@@ -232,6 +232,7 @@
         • ⛰️ 중산간은 돌담으로 2층, 한라산은 절벽으로 3층이에요. <b>계단 등산로</b>로 오르내리거나, 돌담·절벽 앞에서 <b>Alt</b> 키로 뛰어넘어요.<br>
         • 화면 왼쪽 끝까지 걸어가면 이전 지역, 오른쪽 끝까지 가면 다음 지역으로 가요. (◀ ▶ 버튼도 돼요)<br>
         • <b>우리 동네 6개</b>, <b>김녕 바닷가 · 중산간 · 한라산 각 3개</b>를 찾으면 한라산에서 <b>제주 퀴즈</b>가 나와요.<br>
+        • ⏩ 빨리 끝내고 싶다면 <b>V(ㅍ)</b> 키를 1초 안에 두 번! 모든 수집물을 찾은 채 한라산으로 가서 바로 퀴즈를 풀어요. (되돌릴 수 없어요)<br>
         • 퀴즈를 맞히면 탐험 완료! 기회는 2번, 모두 틀리면 패배예요.<br>
         • 하나도 못 찾은 지역을 떠나면 ❤️ -10%, 관광안내지도로 이동하면 ❤️ -30%<br>
         • 중산간·한라산은 추워요 ❄️ 어딘가엔 비바람 🌧️도 불고, 1분 40초마다 다른 곳으로 옮겨 가요. 동네 어딘가에 숨은 🧥 등산복을 찾아보세요.<br>
@@ -1486,6 +1487,10 @@ document.addEventListener('keydown', e => {
     updateSignals();
   } else if (e.code === 'KeyU' && !e.repeat) {   // 숨은 키(ㅕ): 모든 지역 맑음 ↔ 원래 날씨
     toggleClearSky();
+  } else if (e.code === 'KeyV' && !e.repeat) {   // V(ㅍ) 두 번: 바로 퀴즈로
+    const now = performance.now(), twice = now - lastV <= 1000;
+    lastV = twice ? -Infinity : now;
+    if (twice) skipToQuiz();
   }
 });
 document.addEventListener('keyup', e => {
@@ -1495,6 +1500,17 @@ document.addEventListener('keyup', e => {
 // 오른쪽 Alt는 한국어 자판에서 한/영 키로 들어오기도 해서 키 위치로도 확인
 function isAlt(e) { return e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight'; }
 window.addEventListener('blur', () => held.clear());
+
+// 모든 수집물(등산복·비옷 포함)을 찾은 것으로 하고 한라산으로 가서 바로 퀴즈를 풂. 새 게임을 시작해야 초기화됨
+let lastV = -Infinity;   // V키를 마지막으로 누른 시각
+function skipToQuiz() {
+  S.stages.forEach(st => st.items.forEach(i => { i.found = true; }));
+  S.coatItem.found = S.raincoatItem.found = true;
+  S.coat = S.raincoat = true;
+  if (S.stage === 3) renderStage();   // 이미 한라산이면 찾은 표시만 새로 그림
+  changeStage(3, null);               // 도착하면 checkWin이 퀴즈를 시작함
+  showBubble('⏩ 모든 수집물을 찾았다!', '한라산에서 마지막 퀴즈에 도전하세요.');
+}
 
 // 캐릭터와 닿아 있는 수집물 중 가장 가까운 것을 주움
 function pickUp() {
