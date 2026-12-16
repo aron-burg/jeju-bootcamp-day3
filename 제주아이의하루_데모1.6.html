@@ -983,10 +983,40 @@ function artWalls(stage) {
   return `<svg class="art" viewBox="0 0 1000 720" preserveAspectRatio="none">${out.join('')}</svg>`;
 }
 
-// 중산간 초지의 말 2마리: 누를 수도 부딪힐 수도 없는 배경 그림 (수집물 '제주마' 🐎와는 별개)
+// 우리 동네 하늘 아래로 보이는 도시 풍경 (배경 그림일 뿐, 누르거나 부딪힐 수 없음)
+// 하늘(위쪽 28%)의 절반쯤만 채워 해와 구름이 지나갈 자리를 남김
+function artSkyline() {
+  const base = 203;   // 땅이 시작하는 높이 (720 기준 28%)
+  let far = '', near = '';
+  for (let i = 0, x = -10; x < 1000; i++) {   // 멀리 있는 흐릿한 건물
+    const w = 34 + prand(i + 3000) * 34, h = 62 + prand(i + 3100) * 56;
+    far += `<rect x="${x}" y="${base - h}" width="${w + 1}" height="${h}" fill="${i % 2 ? '#a9bfd3' : '#b7cadb'}"/>`;
+    x += w;
+  }
+  const walls = ['#e9d8c0', '#c98f78', '#8fa6bd', '#d8dde2', '#b9a58c', '#7f95a8', '#e3c48f'];
+  for (let i = 0, x = -6; x < 1000; i++) {    // 가까운 건물
+    const w = 46 + prand(i + 3200) * 38, h = 34 + prand(i + 3300) * 56, y = base - h, c = walls[Math.floor(prand(i + 3400) * walls.length)];
+    near += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>
+             <rect x="${x + w * .82}" y="${y}" width="${w * .18}" height="${h}" fill="#000" opacity=".12"/>
+             <rect x="${x - 2}" y="${y - 3}" width="${w + 4}" height="4" fill="#5d6670"/>`;
+    const roof = Math.floor(prand(i + 3500) * 4);
+    if (roof === 0) near += `<rect x="${x + w * .2}" y="${y - 13}" width="15" height="10" rx="2" fill="#4f86b8"/>`;   // 물탱크
+    if (roof === 1) near += `<path d="M${x + w * .6} ${y - 3} v-20 M${x + w * .6 - 6} ${y - 18} h12 M${x + w * .6 - 4} ${y - 13} h8" stroke="#5d6670" stroke-width="1.8" fill="none"/>`;   // 안테나
+    const cols = Math.max(3, Math.round(w / 15)), gap = w / cols;
+    for (let r = 0; r * 13 + 16 < h; r++) for (let k = 0; k < cols; k++) {
+      const lit = prand(i * 97 + r * 13 + k + 3600) < .3;
+      near += `<rect x="${x + gap * k + gap * .25}" y="${y + 7 + r * 13}" width="${gap * .5}" height="7" fill="${lit ? '#ffe9a3' : '#5f7d97'}"/>`;
+    }
+    x += w + 2 + prand(i + 3700) * 12;
+  }
+  return `<svg class="art" viewBox="0 0 1000 720" preserveAspectRatio="none">${far}${near}</svg>`;
+}
+
+// 중산간 초지의 말 3마리: 누를 수도 부딪힐 수도 없는 배경 그림 (수집물 '제주마' 🐎와는 별개)
 // x: 가운데, y: 발끝 (장면 기준 %). 수집물이 나오는 자리(y 40% 아래)와 거의 겹치지 않게 울타리 뒤에 세움
 const HORSES = [
   { x: 22, y: 43.5, body: '#9a5b2e', dark: '#4a2813', flip: false },
+  { x: 39, y: 41.5, body: '#5a5f68', dark: '#23262b', flip: false },
   { x: 56, y: 43,   body: '#d9b27c', dark: '#f7ecd6', flip: true },
 ];
 function horseHTML(h) {
@@ -1004,12 +1034,17 @@ function horseHTML(h) {
 }
 
 function artHalla() {
-  // 능선을 따라 늘어선 침엽수
+  // 능선을 따라 늘어선 나무: 눈 덮인 침엽수·초록 나무·노란 나무를 1/3씩. 3그루마다 순서를 섞어 고르게 흩어 놓음
+  const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
   let trees = '';
   for (let i = 0; i < 34; i++) {
     const x = i * 31 + prand(i) * 14, y = 330 + Math.sin(i * 0.7) * 14 + prand(i + 50) * 10, h = 38 + prand(i + 80) * 22;
-    trees += `<polygon points="${x},${y - h} ${x - h * .32},${y} ${x + h * .32},${y}" fill="${i % 3 ? '#2f5a3a' : '#264d31'}"/>
-              <polygon points="${x},${y - h} ${x - h * .12},${y - h * .62} ${x + h * .12},${y - h * .62}" fill="#eef6fb" opacity=".9"/>`;
+    const kind = ORDERS[Math.floor(prand(Math.floor(i / 3) + 900) * 6)][i % 3];
+    const fill = kind === 0 ? (i % 2 ? '#2f5a3a' : '#264d31') : kind === 1 ? (i % 2 ? '#3f9a4c' : '#4dab57') : (i % 2 ? '#e8b923' : '#f2cc45');
+    trees += `<polygon points="${x},${y - h} ${x - h * .32},${y} ${x + h * .32},${y}" fill="${fill}"/>`;
+    trees += kind === 0   // 눈은 침엽수에만, 나머지는 옅은 그늘로 입체감
+      ? `<polygon points="${x},${y - h} ${x - h * .12},${y - h * .62} ${x + h * .12},${y - h * .62}" fill="#eef6fb" opacity=".9"/>`
+      : `<polygon points="${x},${y - h} ${x},${y} ${x + h * .32},${y}" fill="#000" opacity=".1"/>`;
   }
   // 땅 위 잔설
   let snow = '';
@@ -1206,6 +1241,7 @@ function renderStage() {
     });
   }
   scene.appendChild(sky);
+  if (s === 0) scene.insertAdjacentHTML('beforeend', artSkyline());   // 도시 풍경 (하늘 앞, 땅 뒤)
   if (st.art) scene.insertAdjacentHTML('beforeend', { pasture: artPasture, halla: artHalla, cabin: artCabin, undersea: artUndersea, deep: artDeep }[st.art]());
 
   if (WALLS[s]) scene.insertAdjacentHTML('beforeend', artWalls(s));   // 돌담·절벽과 계단 등산로
@@ -1218,7 +1254,7 @@ function renderStage() {
     scene.appendChild(hn);
   }
 
-  if (s === 2) scene.insertAdjacentHTML('beforeend', HORSES.map(horseHTML).join(''));   // 중산간 말 2마리 (배경 그림)
+  if (s === 2) scene.insertAdjacentHTML('beforeend', HORSES.map(horseHTML).join(''));   // 중산간 말 3마리 (배경 그림)
 
   if (s === 2) {   // 중산간 오른쪽 마구간 집: 누르면 문 앞까지 걸어가서 비밀 오두막으로
     const hs = document.createElement('div'); hs.className = 'hotspot'; hs.title = '집';
