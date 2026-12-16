@@ -93,6 +93,8 @@
   .horse svg { display:block; width:100%; height:auto; }
   .char { position:absolute; transform:translate(-50%,-80%); font-size:clamp(34px,5vw,46px); pointer-events:none; z-index:5;
           filter:drop-shadow(0 3px 2px rgba(0,0,0,.25)); line-height:1; }
+  .char-shadow { position:absolute; width:30px; height:9px; border-radius:50%; background:rgba(0,0,0,.35); transform:translate(-50%,0);
+                 pointer-events:none; z-index:4; display:none; }   /* 점프하는 동안 땅에 남는 그림자 */
   .target-dot { position:absolute; width:12px; height:12px; border-radius:50%; border:2px solid #fff; background:rgba(255,138,31,.8);
                 transform:translate(-50%,-50%); pointer-events:none; z-index:4; display:none; }
   /* 건천(마른 강)과 다리 */
@@ -227,6 +229,7 @@
         • 난이도를 고른 다음 <b>직업</b>을 골라요. 직업마다 특별한 능력이 있어요.<br>
         • 땅을 누르면 걸어가고, 수집물을 누르면 가서 주워요.<br>
         • ⌨️ 키보드로도 할 수 있어요! <b>방향키</b>를 누르고 있으면 걷고, 수집물에 닿았을 때 <b>Z(ㅋ)</b>를 누르면 주워요.<br>
+        • ⛰️ 중산간은 돌담으로 2층, 한라산은 절벽으로 3층이에요. <b>계단 등산로</b>로 오르내리거나, 돌담·절벽 앞에서 <b>Alt</b> 키로 뛰어넘어요.<br>
         • 화면 왼쪽 끝까지 걸어가면 이전 지역, 오른쪽 끝까지 가면 다음 지역으로 가요. (◀ ▶ 버튼도 돼요)<br>
         • <b>우리 동네 6개</b>, <b>김녕 바닷가 · 중산간 · 한라산 각 3개</b>를 찾으면 한라산에서 <b>제주 퀴즈</b>가 나와요.<br>
         • 퀴즈를 맞히면 탐험 완료! 기회는 2번, 모두 틀리면 패배예요.<br>
@@ -591,6 +594,86 @@ function treeR() { return 0.6 * clamp(window.innerWidth * 0.066, 42, 60); }
 // 1스테이지 건물 글자 크기는 CSS .item.bld 와 같게, 막는 반지름은 그 0.48배
 function bldR() { return 0.48 * clamp(window.innerWidth * 0.056, 40, 52); }
 
+/* ---------------- 산악 지역의 층: 중산간 돌담(2층) · 한라산 절벽(3층) ---------------- */
+// y0~y1: 벽이 차지하는 높이, stairs: 계단 등산로의 가운데 x (장면 기준 %). 벽 하나마다 등산로 2개
+const WALLS = {
+  2: [{ y0: 60, y1: 67, stairs: [24, 70] }],
+  3: [{ y0: 50, y1: 58, stairs: [32, 68] }, { y0: 73, y1: 81, stairs: [16, 82] }],
+};
+const STAIR_HW = 5;       // 등산로 폭의 절반(x %)
+const WALL_GAP = 1.2;     // 등산로 앞·뛰어내린 자리와 벽 사이 간격(y %)
+function walls() { return WALLS[S.stage] || []; }
+function stairAt(w, x) { return w.stairs.some(s => Math.abs(x - s) <= STAIR_HW); }
+function wallAt(x, y) { return walls().find(w => y > w.y0 && y < w.y1 && !stairAt(w, x)) || null; }
+function wallName() { return S.stage === 2 ? '돌담' : '절벽'; }
+function wallIcon() { return S.stage === 2 ? '🪨' : '⛰️'; }
+// 수집물이 돌담·절벽(등산로 포함)에 걸치지 않는 자리인지. 수집물 크기가 px라서 화면 높이에 맞춰 여유를 둠
+function offWalls(stage, y) {
+  const m = 22 / clamp(window.innerHeight * 0.6, 320, 600) * 100;
+  return WALLS[stage].every(w => y < w.y0 - m || y > w.y1 + m);
+}
+// 다른 층으로 갈 때: 벽마다 덜 돌아가는 등산로를 골라 그 앞과 건너편을 거쳐 가는 길
+function climbPath(p, t) {
+  const up = t.y < p.y, path = [];
+  let x = p.x;
+  const list = walls().filter(w => up ? p.y > w.y0 && t.y < w.y1 : p.y < w.y1 && t.y > w.y0);
+  if (up) list.reverse();   // 아래에서 위로 만나는 순서
+  list.forEach(w => {
+    const pIn = p.y > w.y0 && p.y < w.y1, tIn = t.y > w.y0 && t.y < w.y1;
+    const near = up ? w.y1 + WALL_GAP : w.y0 - WALL_GAP, far = up ? w.y0 - WALL_GAP : w.y1 + WALL_GAP;
+    if (pIn && tIn) {       // 계단 위에서 계단 위로: 같은 등산로면 곧장
+      if (w.stairs.some(s => Math.abs(p.x - s) <= STAIR_HW && Math.abs(t.x - s) <= STAIR_HW)) return;
+      path.push({ x: p.x, y: near }, { x: t.x, y: near });
+      return;
+    }
+    if (pIn) { path.push({ x: p.x, y: far }); return; }
+    if (tIn) { path.push({ x: t.x, y: near }); return; }
+    const cost = s => Math.abs(x - s) + Math.abs(t.x - s);
+    x = w.stairs.reduce((a, b) => cost(b) < cost(a) ? b : a);
+    path.push({ x, y: near }, { x, y: far });
+  });
+  path.push({ x: t.x, y: t.y });
+  return path;
+}
+
+/* ---------------- Alt 점프 (중산간·한라산에서만) ---------------- */
+const JUMP_REACH = 40;    // 벽에서 이만큼(px) 안에 있어야 뛰어넘음
+function jump() {
+  if (!walls().length || S.jump) return;
+  const H = scene.clientHeight, { x, y } = S.char;
+  let dx = 0, dy = 0;     // 뛰려는 방향: 누르고 있는 방향키, 없으면 마우스로 찍은 곳
+  held.forEach(k => { dx += KEY_DIR[k][0]; dy += KEY_DIR[k][1]; });
+  if (!held.size && S.target) dy = Math.sign(S.target.y - y);
+  // 뛰려는 쪽에 있는 가장 가까운 벽 (방향을 안 정했으면 위아래 중 가까운 쪽)
+  const w = walls().map(w => ({ w, up: y >= w.y1, d: y >= w.y1 ? y - w.y1 : w.y0 - y }))
+    .filter(o => o.d >= 0 && o.d * H / 100 <= JUMP_REACH && (!dy || (dy < 0) === o.up))
+    .sort((a, b) => a.d - b.d)[0];
+  if (!w) { S.jump = { t: 0, dur: 0.35, h: 24 }; return; }   // 벽이 멀면 제자리 점프 (걷던 중이면 걸으면서)
+  const ty = w.up ? w.w.y0 - WALL_GAP : w.w.y1 + WALL_GAP;
+  // 내려앉을 자리에 나무가 있으면 옆으로 조금 비켜서 내려앉음
+  const base = clamp(x + dx * 3, 3, 97);
+  const tx = [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10].map(o => clamp(base + o, 3, 97)).find(v => !hitObstacle(v, ty));
+  if (tx === undefined) { showBubble('🌳 지나갈 수 없습니다', ''); return; }
+  S.jump = { t: 0, dur: 0.5, h: 40, over: { x0: x, y0: y, x1: tx, y1: ty } };
+}
+// 점프를 dt만큼 진행. 벽을 넘는 중이면 true (그동안은 걷지 않음)
+function jumpTick(dt) {
+  const j = S.jump;
+  if (!j) return false;
+  j.t = Math.min(j.dur, j.t + dt);
+  const p = j.t / j.dur, done = p >= 1;
+  if (j.over) {
+    S.char.x = j.over.x0 + (j.over.x1 - j.over.x0) * p;
+    S.char.y = j.over.y0 + (j.over.y1 - j.over.y0) * p;
+  }
+  if (done) {
+    S.jump = null;
+    if (j.over && S.target) S.path = computePath(S.target);   // 넘어온 층에서 길을 다시 찾음
+  }
+  positionChar();
+  return !!j.over;
+}
+
 /* ---------------- 지나갈 수 없는 장애물 (1스테이지 건물 · 3스테이지 나무) ---------------- */
 function obstacles() {
   if (S.stage === 2) { const r = treeR(); return S.trees.map(t => ({ x: t.x, y: t.y, r })); }
@@ -622,8 +705,11 @@ function minOf(arr) { return arr.length ? Math.min(...arr) : Infinity; }
 // 큰 나무 5그루를 수집물·출발점·오두막 문과 겹치지 않고, 나무 사이로 지나갈 틈이 있게 배치
 function placeTrees() {
   const W = scene.clientWidth, H = scene.clientHeight, R = treeR();
-  const avoid = [...S.stages[2].items, { x: 50, y: 88 }, CABIN_DOOR];
-  return placeSpots(5, () => ({ x0: 12, x1: 88, y0: 46, y1: 86 }), (p, out) => Math.min(
+  const ws = WALLS[2];
+  const avoid = [...S.stages[2].items, { x: 50, y: 88 }, CABIN_DOOR,
+    ...ws.flatMap(w => w.stairs.flatMap(x => [{ x, y: w.y0 - WALL_GAP }, { x, y: w.y1 + WALL_GAP }]))];   // 등산로 앞을 막지 않게
+  return placeSpots(5, () => ({ x0: 12, x1: 88, y0: 42, y1: 88 }), (p, out) => Math.min(
+    ...ws.map(w => (p.y < (w.y0 + w.y1) / 2 ? w.y0 - p.y : p.y - w.y1) * H / 100 - (R + 14)),   // 돌담과 나무 사이로 지나갈 틈
     minOf(avoid.map(q => pxDist(p, q, W, H) - (R + 30))),
     minOf(out.map(q => pxDist(p, q, W, H) - (2 * R + 50)))));
 }
@@ -739,6 +825,7 @@ function startGame(dongIdx) {
     total, remaining: total, hp: 100, stage: 0, startDong: dongIdx, coat: false, raincoat: false,
     rain: Math.floor(Math.random() * 4), stay: 0, running: true, paused: false, inQuiz: false, quiz: null, target: null, pending: null,
     rainT: 0,                      // 비바람 지역이 바뀌기까지 흐른 시간
+    jump: null,                    // 진행 중인 점프
     nightWarned: false,            // 밤(추위 2배) 알림을 했는지
     sigT: rand(0, GREEN + RED),   // 보행자 신호는 무작위 시점부터 시작
   });
@@ -767,7 +854,8 @@ function startGame(dongIdx) {
   // 2~4스테이지: 5개씩
   for (let s = 1; s < 4; s++) {
     // 김녕 바닷가 수집물은 해안도로 위(와 바로 옆)에는 두지 않음
-    const pts = spread(5, 7, 93, 40, 90, [{ x: 50, y: 88 }], 13, s === 1 ? p => !nearRoad(p, 3) : null);
+    // 중산간 돌담·한라산 절벽에도 두지 않음
+    const pts = spread(5, 7, 93, 40, 90, [{ x: 50, y: 88 }], 13, s === 1 ? p => !nearRoad(p, 3) : p => offWalls(s, p.y));
     STAGES[s].items.forEach((it, k) => S.stages[s].items.push({ emoji: it[0], name: it[1], desc: it[2], x: pts[k].x, y: pts[k].y, found: false }));
   }
 
@@ -843,6 +931,56 @@ function artPasture() {
     ${silver}
     ${tufts}
   </svg>`;
+}
+
+// 층을 가르는 벽과 계단 등산로 (중산간 = 현무암 돌담, 한라산 = 주상절리 절벽)
+function artWalls(stage) {
+  const rock = stage === 3;
+  const out = WALLS[stage].map((w, k) => {
+    const y0 = w.y0 * 7.2, y1 = w.y1 * 7.2, h = y1 - y0, sd = 2000 + stage * 500 + k * 200;
+    let g = `<rect x="-10" y="${y1 - 2}" width="1020" height="15" fill="#000" opacity=".2"/>`;   // 벽 아래로 지는 그늘
+    if (rock) {   // 세로로 갈라진 돌기둥
+      g += `<rect x="-10" y="${y0}" width="1020" height="${h}" fill="#3d4650"/>`;
+      for (let i = 0, x = -6; x < 1000; i++) {
+        const cw = 15 + prand(sd + i) * 16, top = y0 + prand(sd + 60 + i) * 7, bot = y1 - 4 + prand(sd + 120 + i) * 8;
+        const c = ['#6d7883', '#5d6873', '#7a858f', '#54606b'][Math.floor(prand(sd + 30 + i) * 4)];
+        g += `<rect x="${x}" y="${top}" width="${cw - 1.5}" height="${bot - top}" fill="${c}"/>
+              <rect x="${x}" y="${top}" width="${cw * .28}" height="${bot - top}" fill="#fff" opacity=".13"/>
+              <rect x="${x}" y="${top + h * (.35 + prand(sd + 90 + i) * .4)}" width="${cw - 1.5}" height="2" fill="#2b333b" opacity=".6"/>`;
+        x += cw;
+      }
+      g += `<path d="M-10 ${y0 - 5} H1010 V${y0 + 4} ${Array.from({ length: 34 }, (_, i) => `L${1010 - i * 30} ${y0 + 3 + prand(sd + 150 + i) * 9}`).join(' ')} L-10 ${y0 + 4} Z" fill="${k ? '#84b277' : '#e9f1f5'}"/>`;
+    } else {      // 둥근 현무암을 쌓은 돌담
+      g += `<rect x="-10" y="${y0 + 3}" width="1020" height="${h - 3}" fill="#2c2e31"/>`;
+      const rows = 3, rh = h / rows;
+      for (let r = 0; r < rows; r++) for (let i = 0, x = -14 + r * 9; x < 1005; i++) {
+        const n = sd + r * 60 + i, sw = 20 + prand(n) * 14;
+        const c = ['#5b5e63', '#4a4d52', '#6b6e73', '#54575c'][Math.floor(prand(n + 31) * 4)];
+        g += `<rect x="${x}" y="${y0 + r * rh + prand(n + 17) * 3}" width="${sw - 2}" height="${rh - 1.5}" rx="7" fill="${c}"/>
+              <rect x="${x + 4}" y="${y0 + r * rh + 4}" width="${sw * .45}" height="3" rx="1.5" fill="#fff" opacity=".18"/>`;
+        x += sw;
+      }
+    }
+    // 계단 등산로: 위로 갈수록 살짝 좁아지는 돌계단과 양옆 밧줄 난간
+    w.stairs.forEach(s => {
+      const n = 5, sh = (h + 12) / n, cx = s * 10, half = STAIR_HW * 10;
+      const hw = i => half * (.84 + .16 * i / n);
+      g += `<path d="M${cx - hw(0) - 5} ${y0 - 7} H${cx + hw(0) + 5} L${cx + half + 7} ${y1 + 7} H${cx - half - 7} Z" fill="#4b3a28"/>`;
+      for (let i = 0; i < n; i++) {
+        const y = y0 - 6 + i * sh, a = hw(i + .5);
+        g += `<rect x="${cx - a}" y="${y}" width="${a * 2}" height="${sh * .55}" fill="#e3cfa4"/>
+              <rect x="${cx - a}" y="${y + sh * .55}" width="${a * 2}" height="${sh * .45}" fill="#9c7a4d"/>`;
+      }
+      [-1, 1].forEach(d => {
+        const tx = cx + d * (hw(0) + 3), bx = cx + d * (half + 4);
+        g += `<path d="M${tx} ${y0 - 26} Q${(tx + bx) / 2} ${(y0 + y1) / 2 - 6} ${bx} ${y1 - 14}" stroke="#f0dfb0" stroke-width="3" fill="none"/>
+              <rect x="${tx - 3}" y="${y0 - 30}" width="6" height="28" rx="2" fill="#6b4524"/>
+              <rect x="${bx - 3}" y="${y1 - 18}" width="6" height="28" rx="2" fill="#6b4524"/>`;
+      });
+    });
+    return g;
+  });
+  return `<svg class="art" viewBox="0 0 1000 720" preserveAspectRatio="none">${out.join('')}</svg>`;
 }
 
 // 중산간 초지의 말 2마리: 누를 수도 부딪힐 수도 없는 배경 그림 (수집물 '제주마' 🐎와는 별개)
@@ -1070,6 +1208,8 @@ function renderStage() {
   scene.appendChild(sky);
   if (st.art) scene.insertAdjacentHTML('beforeend', { pasture: artPasture, halla: artHalla, cabin: artCabin, undersea: artUndersea, deep: artDeep }[st.art]());
 
+  if (WALLS[s]) scene.insertAdjacentHTML('beforeend', artWalls(s));   // 돌담·절벽과 계단 등산로
+
   if (s === SEA2) {   // 해녀 할망: 누르면 해녀 이야기를 차례로 들려줌
     const hn = document.createElement('div'); hn.className = 'item npc';
     hn.innerHTML = '🤿<span class="npc-name">해녀 할망</span>';
@@ -1183,12 +1323,13 @@ function renderStage() {
   });
 
   const target = document.createElement('div'); target.className = 'target-dot'; scene.appendChild(target);
+  const shadow = document.createElement('div'); shadow.className = 'char-shadow'; scene.appendChild(shadow);
   const ch = document.createElement('div'); ch.className = 'char'; ch.textContent = '🧒'; scene.appendChild(ch);
   const night = document.createElement('div'); night.className = 'night'; scene.appendChild(night);
   if (cloudy) { const gloom = document.createElement('div'); gloom.className = 'gloom'; scene.appendChild(gloom); }
   const rain = document.createElement('div'); rain.className = 'rain'; rain.style.display = cloudy ? 'block' : 'none'; scene.appendChild(rain);
   const bubble = document.createElement('div'); bubble.className = 'bubble'; scene.appendChild(bubble);
-  els = { sky, sun, target, ch, night, bubble, signals, rain };
+  els = { sky, sun, target, shadow, ch, night, bubble, signals, rain };
   updateSignals();
   positionChar();
   updateSky();
@@ -1196,6 +1337,10 @@ function renderStage() {
 
 function positionChar() {
   els.ch.style.left = S.char.x + '%'; els.ch.style.top = S.char.y + '%';
+  const j = S.jump, up = j ? Math.sin(Math.PI * j.t / j.dur) * j.h : 0;   // 점프한 높이(px)
+  els.ch.style.transform = up ? `translate(-50%, calc(-80% - ${up.toFixed(1)}px))` : '';
+  els.shadow.style.display = up ? 'block' : 'none';
+  els.shadow.style.left = S.char.x + '%'; els.shadow.style.top = S.char.y + '%';
   setHTML(els.ch, inSea(S.char.x, S.char.y) || S.stage === SEA2 || S.stage === DEEP ? '🏊' : '🧒');
 }
 
@@ -1235,6 +1380,7 @@ scene.addEventListener('click', e => {
 
 // 목적지까지 걸어갈 경로: 강물이 흐르면 다리로 돌아감 (물환경조사원은 물이 찬 강도 곧장 건넘)
 function computePath(t) {
+  if (walls().length) return climbPath(S.char, t);   // 중산간·한라산: 층이 다르면 등산로로
   if (!flooded() || S.job === 'hydro') return [{ x: t.x, y: t.y }];
   if (inRiver(S.char.x, S.char.y)) {   // 갑자기 비가 와 물이 찬 강에서 빠져나오는 중: 가까운 강둑으로 먼저
     const r = RIVERS[riverAt(S.char.x)], side = t.x >= r ? 1 : -1;
@@ -1242,6 +1388,10 @@ function computePath(t) {
     return [exit, ...planPath(exit, t)];
   }
   return planPath(S.char, t);
+}
+
+function wallMsg() {
+  return [`${wallIcon()} ${wallName()}에 막혔어요`, '계단 등산로로 오르내리거나, 앞에서 Alt 키로 뛰어넘으세요.'];
 }
 
 function setTarget(x, y, item) {
@@ -1255,6 +1405,7 @@ function setTarget(x, y, item) {
     return;
   }
   if (hitObstacle(x, y)) { showBubble(S.stage === 0 ? '🏢 건물은 지나갈 수 없습니다' : '🌳 지나갈 수 없습니다', ''); return; }
+  if (wallAt(x, y)) { showBubble(...wallMsg()); return; }
   S.target = { x, y }; S.pending = item;
   S.path = computePath(S.target);
   els.target.style.display = 'block';
@@ -1274,13 +1425,16 @@ function speedMul() {
   return m;
 }
 
-/* ---------------- 키보드 조작: 방향키 = 걷기, Z(ㅋ) = 줍기 ---------------- */
+/* ---------------- 키보드 조작: 방향키 = 걷기, Z(ㅋ) = 줍기, Alt = 점프 ---------------- */
 const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const held = new Set();   // 지금 누르고 있는 방향키
 function canPlay() { return S.running && !S.paused && !S.inQuiz && !$('#mapModal').classList.contains('show'); }
 document.addEventListener('keydown', e => {
-  if (!canPlay() || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (KEY_DIR[e.code]) {
+  if (!canPlay() || e.ctrlKey || e.metaKey) return;
+  if (isAlt(e)) {
+    e.preventDefault();                  // 브라우저 메뉴가 열려 방향키를 빼앗기지 않게 (모든 지역)
+    if (!e.repeat) jump();               // 점프는 중산간·한라산에서만 (jump 안에서 검사)
+  } else if (KEY_DIR[e.code]) {          // Alt를 누른 채여도 걷기로 처리 (Alt+← 뒤로 가기 방지)
     e.preventDefault();                  // 화면이 스크롤되지 않게
     if (!e.repeat) held.add(e.code);     // 지역이 바뀌면 손을 뗐다가 다시 눌러야 함 (changeStage에서 비움)
   } else if (e.code === 'KeyZ' && !e.repeat) {   // 한글 입력 상태(ㅋ)여도 같은 자리의 키
@@ -1288,7 +1442,12 @@ document.addEventListener('keydown', e => {
     pickUp();
   }
 });
-document.addEventListener('keyup', e => held.delete(e.code));
+document.addEventListener('keyup', e => {
+  held.delete(e.code);
+  if (isAlt(e) && S.running) e.preventDefault();
+});
+// 오른쪽 Alt는 한국어 자판에서 한/영 키로 들어오기도 해서 키 위치로도 확인
+function isAlt(e) { return e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight'; }
 window.addEventListener('blur', () => held.clear());
 
 // 캐릭터와 닿아 있는 수집물 중 가장 가까운 것을 주움
@@ -1332,6 +1491,7 @@ function stepKeys(dt) {
     }
     const x = clamp(X * 100 / W, 2, 98), y = clamp(Y * 100 / H, S.stage === CABIN ? 64 : 32, 97);   // 마우스로 누를 수 있는 범위와 같음
     if (hitObstacle(x, y)) { why = why || 'solid'; continue; }
+    if (wallAt(x, y)) { why = why || (wallAt(cx, y) ? 'wall' : 'rail'); continue; }   // rail: 등산로 난간 (알림 없이 막기만)
     // 이미 물 안에 있으면(직업 능력으로 탈출 중) 움직일 수 있지만, 밖에서 새로 들어갈 수는 없음
     if (flooded() && S.job !== 'hydro' && inRiver(x, y) && !inRiver(cx, cy)) { why = why || 'river'; continue; }
     if (seaRough() && inSeaArea(y) && !inSeaArea(cy)) { why = why || 'wave'; continue; }
@@ -1341,12 +1501,14 @@ function stepKeys(dt) {
     break;
   }
   if (why === 'solid') blockedBubble(S.stage === 0 ? '🏢 건물은 지나갈 수 없습니다' : '🌳 지나갈 수 없습니다', '');
+  if (why === 'wall') blockedBubble(...wallMsg());
   if (why === 'river') blockedBubble('🌊 강물이 흘러요!', '비바람 때문에 건천에 물이 찼어요.<br>다리로만 건널 수 있어요.');
   if (why === 'wave') blockedBubble('🌊 파도가 너무 높아요!', '비가 오는 동안에는 바다에 들어갈 수 없어요.');
 }
 
 function moveChar(dt) {
   if (!canPlay()) held.clear();
+  if (jumpTick(dt)) return;   // 돌담·절벽을 넘는 중
   if (!held.size) { walk(() => stepChar(dt)); return; }
   // 방향키를 누르면 마우스로 찍은 목적지는 취소
   S.target = null; S.pending = null; els.target.style.display = 'none';
@@ -1403,7 +1565,7 @@ function stepChar(dt) {
     const cx = S.char.x * W / 100, cy = S.char.y * H / 100;
     const v = avoidObstacles(cx, cy, dx / dist * step, dy / dist * step, { x: cx + dx, y: cy + dy }, W, H);
     S.char.x += v.vx * 100 / W;
-    S.char.y += v.vy * 100 / H;
+    if (!wallAt(S.char.x, S.char.y + v.vy * 100 / H)) S.char.y += v.vy * 100 / H;   // 나무를 돌다가 돌담을 뚫지 않게
     positionChar();
     return;
   }
@@ -1616,7 +1778,7 @@ function changeStage(ns, dong) {
   const changed = ns !== S.stage;
   S.stage = ns;
   if (changed) { S.stay = 0; S.diveT = 0; }
-  S.target = null; S.pending = null; S.danger = null;
+  S.target = null; S.pending = null; S.danger = null; S.jump = null;
   held.clear();   // 방향키를 누른 채 새 지역의 도로로 걸어 들어가지 않게 멈춤
   if (ns === 0) {
     const z = dong != null ? dong : S.startDong;
@@ -1644,6 +1806,7 @@ function announceWeather() {
   else if (rainHeals()) parts.push(`☂️ 비가 와서 기분 좋아요! 30초마다 체력 +${UMBRELLA_HEAL}%`);
   else if (S.stage === S.rain && !STAGES[S.stage].secret) parts.push('☔ 비바람이 불지만 비옷 덕분에 괜찮아요');
   if (S.stage === 0 && S.rain === 0) parts.push(S.job === 'hydro' ? '🌊 건천에 물이 흘러요. 천천히 건널 수 있어요' : '🌊 건천에 물이 흘러요. 다리로만 건널 수 있어요');
+  if (walls().length) parts.push(`${wallIcon()} ${wallName()}은 계단 등산로로 오르내리거나 앞에서 Alt 키로 뛰어넘어요`);
   if (S.stage === 1) parts.push('🚦 해안도로는 초록불일 때 횡단보도로만 건너요! (무단횡단 시 패배)');
   if (S.stage === 1 && S.diff === 'fun' && S.job !== 'swimmer') parts.push('🏊 파란 바다에서는 헤엄쳐야 해서 속도가 1/4로 느려져요');
   if (parts.length) showBubble('주의', parts.join('<br>'));
