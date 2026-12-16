@@ -226,6 +226,7 @@
         <b>게임 방법</b><br>
         • 난이도를 고른 다음 <b>직업</b>을 골라요. 직업마다 특별한 능력이 있어요.<br>
         • 땅을 누르면 걸어가고, 수집물을 누르면 가서 주워요.<br>
+        • ⌨️ 키보드로도 할 수 있어요! <b>방향키</b>를 누르고 있으면 걷고, 수집물에 닿았을 때 <b>Z(ㅋ)</b>를 누르면 주워요.<br>
         • 화면 왼쪽 끝까지 걸어가면 이전 지역, 오른쪽 끝까지 가면 다음 지역으로 가요. (◀ ▶ 버튼도 돼요)<br>
         • <b>우리 동네 6개</b>, <b>김녕 바닷가 · 중산간 · 한라산 각 3개</b>를 찾으면 한라산에서 <b>제주 퀴즈</b>가 나와요.<br>
         • 퀴즈를 맞히면 탐험 완료! 기회는 2번, 모두 틀리면 패배예요.<br>
@@ -233,6 +234,7 @@
         • 중산간·한라산은 추워요 ❄️ 어딘가엔 비바람 🌧️도 불고, 1분 40초마다 다른 곳으로 옮겨 가요. 동네 어딘가에 숨은 🧥 등산복을 찾아보세요.<br>
         • 🌙 밤이 가까워지면(연습 3분 전·재미 1분 30초 전) 중산간·한라산 추위가 2배! 한라산엔 눈보라가 몰아쳐요.<br>
         • 재미 난이도에선 김녕 바닷가의 파란 바다를 헤엄쳐야 해서 느려져요 🏊<br>
+        • 김녕 바닷가에서 옆 지역으로 가려면 모래사장으로 나와야 해요. 바다에서는 옆으로 나갈 수 없어요.<br>
         • 비가 오기 시작할 때 건천이나 바다 안에 있으면 위험해요! 비 오는 김녕 바다는 파도가 높아 못 들어가요.<br>
         • 김녕 해안도로는 🚦 초록불일 때 횡단보도로만 건너요. 무단횡단하면 바로 패배!<br>
         • 중산간의 나무 🌳는 지나갈 수 없어요. 어느 나무엔 벌집 🐝이 숨어 있대요!
@@ -1243,6 +1245,7 @@ function computePath(t) {
 }
 
 function setTarget(x, y, item) {
+  if (inSeaArea(y)) x = clamp(x, SEA_L, SEA_R);   // 바다 양 끝의 투명 벽 안쪽까지만
   if (flooded() && inRiver(x, y) && S.job !== 'hydro') {
     showBubble('🌊 강물이 흘러요!', '비바람 때문에 건천에 물이 찼어요.<br>다리로만 건널 수 있어요.');
     return;
@@ -1271,9 +1274,95 @@ function speedMul() {
   return m;
 }
 
+/* ---------------- 키보드 조작: 방향키 = 걷기, Z(ㅋ) = 줍기 ---------------- */
+const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const held = new Set();   // 지금 누르고 있는 방향키
+function canPlay() { return S.running && !S.paused && !S.inQuiz && !$('#mapModal').classList.contains('show'); }
+document.addEventListener('keydown', e => {
+  if (!canPlay() || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (KEY_DIR[e.code]) {
+    e.preventDefault();                  // 화면이 스크롤되지 않게
+    if (!e.repeat) held.add(e.code);     // 지역이 바뀌면 손을 뗐다가 다시 눌러야 함 (changeStage에서 비움)
+  } else if (e.code === 'KeyZ' && !e.repeat) {   // 한글 입력 상태(ㅋ)여도 같은 자리의 키
+    e.preventDefault();
+    pickUp();
+  }
+});
+document.addEventListener('keyup', e => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+
+// 캐릭터와 닿아 있는 수집물 중 가장 가까운 것을 주움
+function pickUp() {
+  const c = els.ch.getBoundingClientRect();
+  const list = [...S.stages[S.stage].items];
+  if (S.stage === 0) list.push(S.coatItem);
+  if (S.stage === CABIN) list.push(S.raincoatItem);
+  const near = list.filter(o => !o.found && o.el).map(o => {
+    const r = o.el.getBoundingClientRect();
+    return { o, touch: r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top,
+             d: Math.hypot((r.left + r.right - c.left - c.right) / 2, (r.top + r.bottom - c.top - c.bottom) / 2) };
+  }).filter(n => n.touch).sort((a, b) => a.d - b.d)[0];
+  if (near) collect(near.o);
+}
+
+// 막혔을 때 알림: 키를 누르고 있는 동안 매번 새로 뜨지 않게 간격을 둠
+let blockedAt = -Infinity;
+function blockedBubble(title, body) {
+  const now = performance.now();
+  if (now - blockedAt > 2500) showBubble(title, body);
+  blockedAt = now;
+}
+
+// 방향키로 한 걸음: 갈 수 있는 곳의 규칙은 마우스로 걸을 때와 같음
+function stepKeys(dt) {
+  let dx = 0, dy = 0;
+  held.forEach(k => { dx += KEY_DIR[k][0]; dy += KEY_DIR[k][1]; });
+  if (!dx && !dy) return;
+  const W = scene.clientWidth, H = scene.clientHeight, { x: cx, y: cy } = S.char;
+  const len = SPEED * speedMul() * dt, n = Math.hypot(dx, dy), vx = dx / n * len, vy = dy / n * len;
+  let why = null;
+  // 대각선이 막히면 가로나 세로로만이라도 움직여 봄
+  for (const [mx, my] of [[vx, vy], [vx, 0], [0, vy]]) {
+    if (!mx && !my) continue;
+    let X = cx * W / 100 + mx, Y = cy * H / 100 + my, bumped = false;
+    for (const o of obstacles()) {       // 건물·나무 안으로는 못 들어가고 둘레로 밀려남
+      const ox = o.x * W / 100, oy = o.y * H / 100, d = Math.hypot(X - ox, Y - oy);
+      if (d >= o.r || d < 0.001) continue;
+      X = ox + (X - ox) / d * (o.r + 0.01); Y = oy + (Y - oy) / d * (o.r + 0.01); bumped = true;
+    }
+    const x = clamp(X * 100 / W, 2, 98), y = clamp(Y * 100 / H, S.stage === CABIN ? 64 : 32, 97);   // 마우스로 누를 수 있는 범위와 같음
+    if (hitObstacle(x, y)) { why = why || 'solid'; continue; }
+    // 이미 물 안에 있으면(직업 능력으로 탈출 중) 움직일 수 있지만, 밖에서 새로 들어갈 수는 없음
+    if (flooded() && S.job !== 'hydro' && inRiver(x, y) && !inRiver(cx, cy)) { why = why || 'river'; continue; }
+    if (seaRough() && inSeaArea(y) && !inSeaArea(cy)) { why = why || 'wave'; continue; }
+    if (bumped && Math.hypot((x - cx) * W / 100, (y - cy) * H / 100) < len * 0.3) why = 'solid'; else why = null;
+    S.char.x = x; S.char.y = y;
+    positionChar();
+    break;
+  }
+  if (why === 'solid') blockedBubble(S.stage === 0 ? '🏢 건물은 지나갈 수 없습니다' : '🌳 지나갈 수 없습니다', '');
+  if (why === 'river') blockedBubble('🌊 강물이 흘러요!', '비바람 때문에 건천에 물이 찼어요.<br>다리로만 건널 수 있어요.');
+  if (why === 'wave') blockedBubble('🌊 파도가 너무 높아요!', '비가 오는 동안에는 바다에 들어갈 수 없어요.');
+}
+
 function moveChar(dt) {
+  if (!canPlay()) held.clear();
+  if (!held.size) { walk(() => stepChar(dt)); return; }
+  // 방향키를 누르면 마우스로 찍은 목적지는 취소
+  S.target = null; S.pending = null; els.target.style.display = 'none';
+  const n = Math.max(1, Math.ceil(SPEED * 1.5 * dt / 4));   // 좁은 강을 건너뛰지 않도록 4px 이하로 나눠 걸음
+  for (let i = 0; i < n && held.size && S.running; i++) walk(() => stepKeys(dt / n));
+}
+
+// 한 걸음 걷고 나서 규칙 검사 (마우스·키보드 공통)
+function walk(step) {
   const px = S.char.x, py = S.char.y;
-  stepChar(dt);
+  step();
+  if (inSeaArea(S.char.y) && (S.char.x < SEA_L || S.char.x > SEA_R)) {   // 바다 양 끝의 투명 벽
+    S.char.x = clamp(S.char.x, SEA_L, SEA_R);
+    positionChar();
+    blockedBubble(...SEA_WALL_MSG);
+  }
   if (S.char.x !== px || S.char.y !== py) {
     const st = S.stage;
     checkCrossing(px, py);
@@ -1287,6 +1376,9 @@ function moveChar(dt) {
 // 화면 끝까지 걸어가면 스테이지 이동: 왼쪽 끝 = 이전, 오른쪽 끝 = 다음 (버튼과 같은 규칙)
 // 바다 속(2-1)·심해 협곡(2-2)은 맨 위로 올라가면 이전, 2-1의 오른쪽 끝은 해녀와 5번 대화한 뒤 심해 협곡으로
 const EDGE_L = 2.5, EDGE_R = 97.5, EDGE_TOP = 33;
+// 김녕 바닷가의 바다 부분은 양 끝에 투명 벽이 있어 옆 지역으로 못 나감 (모래사장에서만 이동)
+const SEA_L = EDGE_L + 0.5, SEA_R = EDGE_R - 0.5;
+const SEA_WALL_MSG = ['🌊 바다로는 옆 지역에 갈 수 없어요', '모래사장으로 나와서 걸어가세요.'];
 function edgeNav() {
   const { x, y } = S.char;
   if (S.stage === SEA2 || S.stage === DEEP) {
@@ -1505,6 +1597,7 @@ function navMove(dir) {
   if (S.stage === CABIN) { exitCabin(); return; }   // 오두막에서는 어느 버튼이든 밖(중산간)으로
   if (S.stage === SEA2) { if (dir < 0) exitSea(); else goDeep(); return; }   // 바다 속: 이전 = 김녕 바닷가, 다음 = 심해 협곡
   if (S.stage === DEEP) { if (dir < 0) exitDeep(); return; }                 // 심해 협곡: 이전 = 바다 속, 다음 없음
+  if (inSeaArea(S.char.y)) { showBubble(...SEA_WALL_MSG); return; }   // 바다에 있을 때는 ◀ ▶ 버튼도 안 됨
   const ns = S.stage + dir;
   if (ns < 0 || ns > 3) return;
   if (count(S.stage) === 0) { damage(10, '💦 빈손 이동 -10%'); if (!S.running) return; }
@@ -1524,6 +1617,7 @@ function changeStage(ns, dong) {
   S.stage = ns;
   if (changed) { S.stay = 0; S.diveT = 0; }
   S.target = null; S.pending = null; S.danger = null;
+  held.clear();   // 방향키를 누른 채 새 지역의 도로로 걸어 들어가지 않게 멈춤
   if (ns === 0) {
     const z = dong != null ? dong : S.startDong;
     S.char = { x: (z + 0.5) * DONG_W, y: 92 };
